@@ -3,13 +3,16 @@
 Every LLM call in this project goes through `chat()`. Keeping it in one place means
 that later we can log cost/latency, cache answers or swap providers in one line.
 """
+
 from __future__ import annotations
 
 import time
+from openai import APIConnectionError, APITimeoutError, RateLimitError
 
 from tutor import config
 
 _client = None
+LOG = []
 
 
 def get_client():
@@ -41,8 +44,59 @@ def chat(messages: list[dict], model: str | None = None, temperature: float = 0.
     #        retries `retries` times, waiting a few seconds (time.sleep) between attempts.
     model = model or config.LLM_MODEL
     if not model:
+        
         raise RuntimeError("LLM_MODEL is not set in your .env")
-    raise NotImplementedError("Task 0: implement chat()")
+    client = get_client()
+    for attempt in range(retries):
+
+        try:
+            start_time = time.perf_counter()
+            response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens
+        )
+            latency = time.perf_counter() - start_time
+            usage = getattr(response, "usage", None)
+            prompt_tokens = usage.prompt_tokens if usage else 0
+            completion_tokens = usage.completion_tokens if usage else 0 
+
+            LOG.append({
+                "model": model,
+                "latency": latency,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens
+            })
+
+            return response.choices[0].message.content or ""
+
+        except (APIConnectionError, APITimeoutError, RateLimitError):
+            if attempt == retries - 1:
+                raise
+
+            wait_time = 5 * (2 ** attempt)
+            print(f"API request failed. Retrying in {wait_time} seconds...")
+            time.sleep(wait_time)
+
+def summary():
+    if not LOG:
+        print("No API calls logged yet.")
+        return
+
+    total_calls = len(LOG)
+
+    avg_latency = sum(item["latency"] for item in LOG) / total_calls
+
+    total_prompt_tokens = sum(item["prompt_tokens"] for item in LOG)
+
+    total_completion_tokens = sum(item["completion_tokens"] for item in LOG)
+
+    print(f"Total calls: {total_calls}")
+    print(f"Average latency: {avg_latency:.2f} seconds")
+    print(f"Total prompt tokens: {total_prompt_tokens}")
+    print(f"Total completion tokens: {total_completion_tokens}")
+    print(f"Total tokens: {total_prompt_tokens + total_completion_tokens}")
 
 
 def ask(question: str, system: str = "You are a helpful tutor for data structures and algorithms.") -> str:
