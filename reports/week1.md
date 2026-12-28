@@ -214,7 +214,6 @@ The comparison demonstrated the limitations of fixed-size chunking and the benef
 
 # Week 1 Report — Task 2: Keyword Search with BM25
 
-# Week 1 Report — Task 3: Meaning Search with Embeddings (Dense Retrieval) -
 
 ## 1. Objective
 
@@ -260,6 +259,7 @@ The implementation was tested using the provided Week 1 Task 2 test suite.
 **Test command:**
 ```bash
 pytest tests/week1 -k task2
+```
 
 **Final test results:**
 
@@ -578,6 +578,165 @@ All 40 Week 1 tests passed successfully.
 **Status: COMPLETED**
 
 ---
+
+# Week 1 Report — Results and Analysis
+# Week 1 Report — Results and Analysis
+
+## 1. Retrieval Scores
+
+**Setup:** 1,124 chunks (size-aware), encoder `sentence-transformers/all-MiniLM-L6-v2`.
+
+### All 20 Questions
+
+| Retriever | recall@1 | recall@3 | recall@5 | recall@10 | MRR |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 0.39 | 0.56 | 0.62 | 0.79 | 0.56 |
+| Dense | 0.45 | 0.62 | 0.76 | 0.83 | 0.64 |
+| RRF (hybrid) | 0.50 | 0.63 | 0.68 | 0.82 | 0.65 |
+
+### My 10 Questions
+
+| Retriever | recall@1 | recall@3 | recall@5 | recall@10 | MRR |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 0.40 | 0.50 | 0.60 | 0.80 | 0.48 |
+| Dense | 0.40 | 0.60 | 0.80 | 0.90 | 0.56 |
+| RRF (hybrid) | 0.50 | 0.70 | 0.70 | 0.80 | 0.58 |
+
+### When does BM25 win, and when does Dense win?
+
+BM25 performs well when queries contain specific keywords, technical terms or phrases that closely match the wording in the documents. Since it relies on lexical matching and term frequency, it can identify documents containing the exact terminology used in a question.
+
+Dense retrieval performs better when the question is expressed differently from the wording in the source document. It captures semantic relationships and can retrieve relevant content even when the exact keywords do not match.
+
+In my evaluation, Dense retrieval achieved higher Recall@5 and Recall@10 than BM25 across both datasets. This indicates that it retrieved more relevant documents within the top results.
+
+RRF achieved the highest Recall@1 and MRR across all 20 questions, suggesting that combining keyword-based and semantic rankings improved the position of the most relevant result.
+
+Overall, the results show that BM25 and Dense retrieval have complementary strengths, and combining them can improve retrieval quality.
+
+## 2. Five Retrieval Failures
+
+### 1. tanmay-samdani-01 — Mutually reachable groups in a directed network
+
+- Expected: `graph/strongly-connected-components.md`
+- BM25 top 5: Missed. First result: `graph/search-for-connected-components.md`
+- Dense top 5: Found. First result: `graph/edge_vertex_connectivity.md`
+
+**Why it failed:**
+
+The query describes the concept of strongly connected components without necessarily using the exact technical terminology. BM25 retrieved an article about connected components because of overlapping keywords, but the topic was not specific enough. Dense retrieval successfully found the expected article within its top 5, although its first result was a related connectivity article rather than the exact expected document.
+
+### 2. tanmay-samdani-05 — Merging groups of connected items
+
+- Expected: `data_structures/disjoint_set_union.md`
+- BM25 top 5: Missed. First result: `data_structures/randomized_heap.md`
+- Dense top 5: Found. First result: `data_structures/disjoint_set_union.md`
+
+**Why it failed:**
+
+The query describes the functionality of Disjoint Set Union without explicitly mentioning its name. BM25 struggled because the wording did not sufficiently match the terminology in the document. Dense retrieval handled the semantic description better and successfully retrieved the expected article.
+
+### 3. tanmay-samdani-07 — Ordering tasks with prerequisites
+
+- Expected: `graph/topological-sort.md`
+- BM25 top 5: Missed. First result: `dynamic_programming/longest_increasing_subsequence.md`
+- Dense top 5: Missed. First result: `schedules/schedule-with-completion-duration.md`
+
+**Why it failed:**
+
+The question describes topological sorting through the idea of ordering tasks with dependencies. Both retrieval methods returned documents related to ordering or scheduling, but neither identified the graph algorithm correctly within the top 5. The query may require stronger recognition of the relationship between prerequisites, directed acyclic graphs and topological ordering.
+
+### 4. tanmay-samdani-08 — Finding a short string in a long string
+
+- Expected: `string/prefix-function.md`
+- BM25 top 5: Missed. First result: `string/suffix-automaton.md`
+- Dense top 5: Missed. First result: `string/suffix-automaton.md`
+
+**Why it failed:**
+
+The question describes a string-matching problem without explicitly mentioning the prefix function. Both systems retrieved the suffix automaton article, which is also related to string processing. The failure suggests that the retrieval systems had difficulty distinguishing between closely related string algorithms based on a general description of the problem.
+
+### 5. mentors-06 — Ordering tasks that depend on each other
+
+- Expected: `graph/topological-sort.md`
+- BM25 top 5: Missed. First result: `dynamic_programming/knapsack.md`
+- Dense top 5: Missed. First result: `schedules/schedule-with-completion-duration.md`
+
+**Why it failed:**
+
+This query is semantically similar to the earlier question about ordering tasks with prerequisites. Both systems retrieved related but incorrect topics. This suggests that the query wording was not sufficiently specific to distinguish topological sorting from general scheduling and optimization problems.
+
+### Overall Observation from Retrieval Failures
+
+The failures show that retrieval quality depends not only on the retrieval algorithm but also on how questions are phrased.
+
+Questions that describe an algorithm indirectly, without using its technical name, can be difficult for both keyword-based and semantic retrieval systems.
+
+Dense retrieval handled some paraphrased questions better than BM25, but it also confused closely related concepts. Hybrid retrieval improved the overall ranking metrics, although it did not eliminate every retrieval failure.
+
+## 3. Plain LLM vs RAG (BM25 Retriever)
+
+**Evaluation summary:** 10 questions.
+
+- Answers with at least one citation: 7/10.
+- Answers citing a source that does not exist: 0/10.
+- Answers saying "not in my notes": 1/10.
+
+### RAG clearly better — Question and why
+
+RAG is expected to be more useful for questions where the answer depends on specific information contained in the CP-Algorithms corpus.
+
+By retrieving relevant articles and providing them as context, RAG can ground its answer in the available material and provide source citations. This makes the answer easier to verify than a response generated without retrieved context.
+
+*The exact question should be identified from the recorded baseline comparison output.*
+
+### Plain LLM better or equal — Question and why
+
+A plain LLM may perform equally well or better on general DSA questions when the required information is already part of its pretrained knowledge.
+
+RAG depends on retrieving the correct document. If the retriever returns irrelevant or incomplete chunks, the generated answer may be less useful than the plain LLM's response.
+
+*The exact question should be identified from the recorded baseline comparison output.*
+
+### RAG failed — Question and why
+
+RAG can fail when the retriever does not find the expected document or retrieves an incorrect chunk. In such cases, the LLM receives insufficient or irrelevant context, which can affect the quality of the generated answer.
+
+The retrieval failure analysis above demonstrates examples of this limitation, particularly questions involving topological sorting and string matching.
+
+*The exact failed question should be identified from the recorded baseline comparison output.*
+
+### Sample Cited Answer
+
+To be inserted from the actual `outputs/baseline_vs_rag.md` file.
+
+## 4. Reflection
+
+### Most surprising thing this week
+
+The most surprising thing was that a model can explain a concept correctly but still produce an incorrect answer when applying that concept to a particular example. I also found that Dense retrieval and BM25 behave differently depending on how a question is phrased. Combining them through RRF improved the overall retrieval ranking.
+
+### Main challenge
+
+The main challenge was understanding how the different components of the RAG pipeline work together. Implementing BM25, embeddings, vector similarity, caching and Reciprocal Rank Fusion required understanding several concepts before writing the code. Debugging test failures and understanding why a retrieval result was incorrect also required careful analysis.
+
+### What still feels unclear
+
+I would like to understand more deeply how embedding models represent semantic relationships, how to choose an appropriate chunk size, and how to improve retrieval when two algorithms or concepts are closely related.
+
+I also want to understand how to evaluate whether a RAG-generated answer is factually correct, beyond checking whether its citations are valid.
+
+### Three Questions for My Mentor
+
+1. How should we improve retrieval when BM25 and Dense retrieval both return semantically related but incorrect documents?
+2. What are the best ways to evaluate the factual correctness and grounding of RAG-generated answers, beyond citation validation?
+3. How should we decide between different embedding models and chunking strategies when optimizing retrieval performance?
+
+---
+
+**Overall Reflection:**
+
+Week 1 helped me understand the foundational architecture of an AI-powered tutoring system. I gained practical experience with LLM integration, document processing, information retrieval, evaluation metrics and RAG. More importantly, I learned that building a reliable AI application requires more than connecting an LLM to an API: the quality of the data, retrieval process, evaluation and source grounding are equally important.
 
 # Week 1 — Overall Project Summary
 
