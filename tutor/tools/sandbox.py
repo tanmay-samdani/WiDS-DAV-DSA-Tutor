@@ -186,8 +186,25 @@ def check_syntax(code: str, language: str = "python") -> list[SyntaxIssue]:
         Return one SyntaxIssue per "error:" line, with the line number and the text after
         "error: ". Ignore "warning:" and "note:" lines.
     """
-    # TODO (Task 1)
-    raise NotImplementedError("Task 1: check_syntax")
+    if language == "python":
+        try:
+            compile(code, "main.py", "exec")
+        except SyntaxError as e:
+            return [SyntaxIssue(e.lineno or 1, e.msg)]
+        return []
+
+    p = subprocess.run([CPP_COMPILER, "-std=c++17", "-fsyntax-only", "-x", "c++", "-"],
+                       input=code, capture_output=True, text=True, timeout=60)
+    issues = [SyntaxIssue(int(line), message) for line, message in
+              re.findall(r"^<stdin>:(\d+):\d+: (?:fatal )?error: (.*)$", p.stderr, re.M)]
+    if p.returncode != 0 and not issues:
+        # The error was reported inside a library header (e.g. sorting something that can't be
+        # sorted). Point at the first line of the student's code that the compiler mentions.
+        where = re.search(r"<stdin>:(\d+):", p.stderr)
+        what = re.search(r"error: (.*)", p.stderr)
+        issues = [SyntaxIssue(int(where.group(1)) if where else 1,
+                              what.group(1) if what else "the code does not compile")]
+    return issues
 
 
 # ----------------------------------------------------------------------------
@@ -208,13 +225,51 @@ def classify(returncode: int | None, stderr: str, timed_out: bool) -> str:
     On Linux and macOS, a program killed by signal S gets returncode -S.
     Use hasattr(signal, "SIGXFSZ") before using a signal name: Windows doesn't have them.
     """
-    # TODO (Task 1)
-    raise NotImplementedError("Task 1: classify")
+    def killed_by(name: str) -> bool:
+        return hasattr(signal, name) and returncode == -getattr(signal, name)
+
+    if timed_out:
+        return "TLE"
+    if returncode == 0:
+        return "OK"
+    if "MemoryError" in stderr:
+        return "MLE"
+    if "File too large" in stderr or killed_by("SIGXFSZ"):
+        return "OLE"
+    if killed_by("SIGXCPU"):
+        return "TLE"
+    if killed_by("SIGKILL"):
+        return "MLE"
+    return "RE"
 
 
 # ----------------------------------------------------------------------------
 # You write: run_code
 # ----------------------------------------------------------------------------
+# macOS only: room for the 512 MB block that Apple's malloc reserves (but does not use) at start.
+MACOS_MALLOC_RESERVE_MB = 512
+
+
+def _macos_memory_limit(memory_mb: int) -> int | None:
+    """The number to give RLIMIT_AS on macOS so that a program gets about `memory_mb` to use.
+
+    RLIMIT_AS counts reserved address space, and every macOS process starts with tens of GB of
+    it (shared system libraries). macOS refuses a limit below the current size, so a plain
+    256 MB always fails. We add memory_mb on top of this process's own size instead, because the
+    new process is a copy of this one at the moment the limit is set.
+
+    LIMITATION: on macOS the limit is approximate. A program can use several hundred MB more
+    than memory_mb before it gets "MLE". If the size can't be read, this returns None (no memory
+    limit; the time and output limits still apply). Linux uses memory_mb exactly as given.
+    """
+    try:
+        p = subprocess.run(["/bin/ps", "-o", "vsz=", "-p", str(os.getpid())],
+                           capture_output=True, text=True, timeout=5)
+        return int(p.stdout) // 1024 + 1 + MACOS_MALLOC_RESERVE_MB + memory_mb
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def run_code(code: str, language: str = "python", input_text: str = "", time_limit: float = 2.0,
              memory_mb: int = 256, output_mb: int = 1) -> RunResult:
     """Run the code, feed it `input_text`, and return a RunResult.
@@ -235,8 +290,29 @@ def run_code(code: str, language: str = "python", input_text: str = "", time_lim
       3. rc, out, err, timed_out, seconds = _run_with_limits(cmd, input_text, folder, ...)
       4. Return RunResult(classify(rc, err, timed_out), out, err[-4000:], rc, seconds)
     """
-    # TODO (Task 1)
-    raise NotImplementedError("Task 1: run_code")
+    with tempfile.TemporaryDirectory() as folder:
+        if language == "python":
+            issues = check_syntax(code, "python")
+            if issues:
+                message = "\n".join(f"line {i.line}: {i.message}" for i in issues)
+                return RunResult("CE", "", message, None, 0.0)
+            main_path = os.path.join(folder, "main.py")
+            guard_path = os.path.join(folder, "guard.py")
+            with open(main_path, "w", encoding="utf-8") as f:
+                f.write(code)
+            with open(guard_path, "w", encoding="utf-8") as f:
+                f.write(GUARD)
+            cmd = [sys.executable, "-I", guard_path, main_path]
+            limit = _macos_memory_limit(memory_mb) if sys.platform == "darwin" else memory_mb
+        else:
+            exe, messages = compile_cpp(code, folder)
+            if exe is None:
+                return RunResult("CE", "", messages, None, 0.0)
+            cmd = [exe]
+            limit = None   # the address sanitizer reserves far more memory than any limit
+        rc, out, err, timed_out, seconds = _run_with_limits(cmd, input_text, folder, time_limit,
+                                                            limit, output_mb)
+        return RunResult(classify(rc, err, timed_out), out, err[-4000:], rc, seconds)
 
 
 def run_python(code: str, stdin: str = "", time_limit: float = 2.0, memory_mb: int = 256,
