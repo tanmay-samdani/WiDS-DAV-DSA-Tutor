@@ -211,9 +211,15 @@ def predict_seconds(points: list[tuple[int, float]], slope: float | None, n: int
           t_last * (n / n_last) ** slope
       If n doubles and the slope is 2, the time goes x4.
     """
-    # OPTIONAL (Task 4, no marks): the line below is a stand-in so the tutor still runs.
-    # Replace it with your own code if you want to go further.
-    return None
+    if not points:
+        return None
+    for size, seconds in points:
+        if size == n:
+            return seconds
+    if slope is None:
+        return None
+    n_last, t_last = points[-1]
+    return t_last * (n / n_last) ** slope
 
 
 # ----------------------------------------------------------------------------
