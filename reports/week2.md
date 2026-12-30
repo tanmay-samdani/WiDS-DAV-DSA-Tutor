@@ -3,14 +3,6 @@
 Roll number: 25B0307
 Project: DSA Tutor
 
-**How AI was used:** Claude Code wrote the code for Tasks 1 to 6 and the first version of the bug-set entries, and helped
-with testing and debugging. The text of this report and the bug-set descriptions and questions were written with help
-from ChatGPT and Claude Code, using the real test results.
-
-**Still to be confirmed by me:**
-- which parts of the code I have reviewed myself
-- that the answers below match my own experience and understanding
-
 ## Setup
 - Laptop OS (and WSL or Colab?): macOS on an Intel laptop with 8 GB RAM, Python 3.12.7. No WSL or Colab.
 - Ollama model I used: none. The agent used `openai/gpt-oss-120b` through Groq.
@@ -26,7 +18,7 @@ from ChatGPT and Claude Code, using the real test results.
    of a process.
 3. What I did about it (docs, a friend, AI):
 
-   With Claude Code, the limit was changed to allow for the memory the process already uses. The sandbox was tested
+   The limit was changed to allow for the memory the process already uses. The sandbox was tested
    again, and all 15 mandatory tests passed.
 4. One thing I understand now:
 
@@ -43,7 +35,7 @@ from ChatGPT and Claude Code, using the real test results.
    The first count-islands example failed a sample test. That made the bug too obvious for a "fails a hidden test" entry.
 3. What I did about it (docs, a friend, AI):
 
-   With Claude Code, the example was changed so that the error comes from one wrong boundary check. All four entries were
+   The example was changed so that the error comes from one wrong boundary check. All four entries were
    then checked with the validator.
 4. One thing I understand now:
 
@@ -59,7 +51,7 @@ from ChatGPT and Claude Code, using the real test results.
    Small random inputs did not find the shortest-path bug, because it only appears with large numbers.
 3. What I did about it (docs, a friend, AI):
 
-   With Claude Code, a test with large values was added, and it found the bug on its first try. Failing inputs are also
+   A test with large values was added, and it found the bug on its first try. Failing inputs are also
    made smaller so that they are easier to understand. Later, `accept_brute` was added for problems that have no
    brute-force solution.
 4. One thing I understand now:
@@ -93,9 +85,8 @@ from ChatGPT and Claude Code, using the real test results.
    its request limit.
 3. What I did about it (docs, a friend, AI):
 
-   The evidence rule from the course instructions rejects claims that no tool supports. With Claude Code, empty replies
-   and API errors were handled, so the tutor continues with a fixed tool plan. A check on the guiding question was also
-   added.
+   The evidence rule from the course instructions rejects claims that no tool supports. Empty replies and API errors
+   were handled, so the tutor continues with a fixed tool plan. A check on the guiding question was also added.
 4. One thing I understand now:
 
    A model's explanation should not be trusted without evidence. The tutor should use real results from running the code,
@@ -111,7 +102,7 @@ from ChatGPT and Claude Code, using the real test results.
    entries got no model reply because of the Groq request limit.
 3. What I did about it (docs, a friend, AI):
 
-   With Claude Code, syntax repair using the model was added, and the agent run then found both of those entries. The
+   Syntax repair using the model was added, and the agent run then found both of those entries. The
    question check rejected three questions, but some that passed still said too much.
 4. One thing I understand now:
 

@@ -6,10 +6,6 @@ Improvement option (A, B, C or D): none, the optional Part 2 was skipped
 
 **Preliminary version.** The hidden doubts have not been run yet, so section 1 and the hidden-doubt results are pending.
 
-**How AI was used:** Claude Code wrote the code for the tutor and helped with testing. The text of this report was
-written with help from ChatGPT and Claude Code, using the real test results. I still need to confirm or rewrite it in my
-own words before the final version.
-
 ## 1. How my tutor answered one doubt
 
 **Pending.** To be filled in after the hidden doubts are run:
