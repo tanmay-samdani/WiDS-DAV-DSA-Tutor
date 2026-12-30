@@ -126,8 +126,20 @@ def parse_action(reply: str, tool_names: list[str]) -> tuple[Action | None, str 
       5. Return (Action(thought, tool, args), None); thought defaults to "".
     The error messages matter: the agent sends them back to the model so it can fix its reply.
     """
-    # TODO (Task 5)
-    raise NotImplementedError("Task 5: parse_action")
+    start, end = reply.find("{"), reply.rfind("}")
+    if start == -1 or end < start:
+        return None, "I could not find a JSON object in your reply."
+    try:
+        data = json.loads(reply[start:end + 1])
+    except json.JSONDecodeError as error:
+        return None, f"Your JSON is not valid: {error}"
+    tool = data.get("tool")
+    if tool != "finish" and tool not in tool_names:
+        return None, f"Unknown tool {tool!r}. Use one of: {', '.join(tool_names)}, finish"
+    args = data.get("args", {})
+    if not isinstance(args, dict):
+        return None, "args must be a JSON object, like {}"
+    return Action(data.get("thought", ""), tool, args), None
 
 
 # ----------------------------------------------------------------------------
@@ -176,8 +188,55 @@ def run_agent(ctx: Context, chat: Callable[[list[dict]], str] | None,
     Then result.found_bug = any(r.failed for r in result.evidence), result.transcript = messages,
     and return result.
     """
-    # TODO (Task 5)
-    raise NotImplementedError("Task 5: run_agent")
+    result = AgentResult()
+    messages = build_messages(ctx, tools)
+    retries_left = 1
+    if not ctx.logic_testable:
+        return result
+
+    def use_tool(name: str, args: dict) -> ToolResult:
+        r = call_tool(tools, name, args, ctx)
+        result.evidence.append(r)
+        result.tools_used.append(name)
+        return r
+
+    while chat is not None and result.steps < max_steps:
+        reply = chat(messages)
+        result.steps += 1
+        messages.append({"role": "assistant", "content": reply})
+
+        action, error = parse_action(reply, list(tools))
+        if error:
+            if retries_left == 0:
+                break
+            retries_left -= 1
+            result.retries += 1
+            messages.append({"role": "user", "content": f"Your reply could not be read: {error} "
+                                                        "Reply with one JSON object only."})
+            continue
+
+        if action.tool == "finish":
+            found = bool(action.args.get("found_bug"))
+            if found and not any(r.failed for r in result.evidence):   # the evidence rule
+                messages.append({"role": "user", "content": NO_EVIDENCE})
+                continue
+            result.found_bug = found
+            result.question = action.args.get("question")
+            result.transcript = messages
+            return result
+
+        r = use_tool(action.tool, action.args)
+        messages.append({"role": "user", "content": "Result: " + r.text})
+
+    # No proper finish: follow the fixed plan, and stop at the first failure it shows.
+    result.used_fallback = True
+    for name in fallback_plan(ctx):
+        if name in tools and name not in result.tools_used:
+            if use_tool(name, {}).failed:
+                break
+    result.found_bug = any(bool(r.failed) for r in result.evidence)
+    result.transcript = messages
+    return result
 
 
 # ----------------------------------------------------------------------------
@@ -277,8 +336,25 @@ def compose_reply(ctx: Context, evidence: list[ToolResult], question: str | None
     3. The notes (if notes is not empty): "\\n\\nTo read: " + "; ".join(f"{t} > {s}" for t, s in notes)
     Never include corrected code.
     """
-    # TODO (Task 5)
-    raise NotImplementedError("Task 5: compose_reply")
+    failed = next((r for r in evidence if r.failed), None)
+    if not ctx.logic_testable:
+        reply = ("I could not run your code until the syntax errors below are fixed, "
+                 "so I could not check the logic yet.")
+    elif failed is not None:
+        safe = question if question_is_safe(question) else template_question(evidence)
+        reply = f"What I found:\n{failed.summary}\n\nA question to think about:\n{safe}"
+    else:
+        passed = " ".join(r.summary for r in evidence if r.failed is False)
+        reply = ("I could not find a problem: " + (passed or "the checks I ran found nothing wrong.")
+                 + " That is evidence, not proof.")
+
+    if ctx.syntax_issues:
+        reply += "\n\nSyntax fixes (separate from the logic above):"
+        for issue in ctx.syntax_issues:
+            reply += f"\n- line {issue.line}: {issue.message}"
+    if notes:
+        reply += "\n\nTo read: " + "; ".join(f"{t} > {s}" for t, s in notes)
+    return reply
 
 
 # ----------------------------------------------------------------------------
@@ -347,13 +423,33 @@ def solve_doubt(question: str, code: str, language: str = "python", problem=None
     return Answer(compose_reply(ctx, result.evidence, result.question, notes), result, query, notes)
 
 
+PLAIN_TEXT = ("Write your reply as ordinary message text, in exactly the format asked for above. "
+              "Do not use built-in function calling.")
+
+
 def ollama_chat(model: str | None = None) -> Callable[[list[dict]], str]:
     """A chat function for the agent, using Week 1's llm.chat with temperature 0. Given.
-    With Ollama, set LLM_BASE_URL=http://localhost:11434/v1 and LLM_MODEL=qwen3.5:4b in .env."""
+    With Ollama, set LLM_BASE_URL=http://localhost:11434/v1 and LLM_MODEL=qwen3.5:4b in .env.
+
+    Changed for gpt-oss on Groq: its hidden reasoning counts towards max_tokens (600 was often too
+    few), and it sometimes tries built-in function calling, which gives an empty reply or a
+    "tool_use_failed" error. So the limit is higher, and an empty reply is asked for again."""
+    from openai import BadRequestError
     from tutor import llm
 
     def chat(messages: list[dict]) -> str:
-        reply = llm.chat(messages, model=model, temperature=0.0, max_tokens=600)
-        # Thinking models (like qwen3.5) may put their reasoning in <think> tags: drop it.
-        return re.sub(r"<think>.*?</think>", "", reply, flags=re.S).strip()
+        reply = ""
+        for attempt in range(3):
+            extra = [{"role": "user", "content": PLAIN_TEXT}] if attempt else []
+            try:
+                reply = llm.chat(messages + extra, model=model, temperature=0.0, max_tokens=1500)
+            except BadRequestError as e:
+                if e.code != "tool_use_failed":
+                    raise
+                continue
+            # Thinking models (like qwen3.5) may put their reasoning in <think> tags: drop it.
+            reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.S).strip()
+            if reply:
+                break
+        return reply
     return chat
