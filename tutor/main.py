@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+from openai import APIConnectionError, BadRequestError, InternalServerError, RateLimitError
+
 NO_MODEL_CONCEPT = ("I can't write an explanation without a language model, but these notes "
                     "answer your question:")
 NOTHING_FOUND = "I could not find notes about this. Can you say which algorithm or problem you mean?"
@@ -27,8 +29,7 @@ def route(doubt: str, code: str | None) -> str:
     """"code" if code is given and is not empty after .strip(), otherwise "concept".
     (The doubt's words don't matter: "my code is slow" without code is still a concept doubt,
     because there is nothing to run.)"""
-    # TODO (Midterm)
-    raise NotImplementedError("Midterm: route")
+    return "code" if code and code.strip() else "concept"
 
 
 # ----------------------------------------------------------------------------
@@ -39,8 +40,7 @@ CPP_SIGNS = ("#include", "int main", "std::", "using namespace", "cout", "cin >>
 
 def guess_language(code: str) -> str:
     """"cpp" if the code contains any of CPP_SIGNS, otherwise "python"."""
-    # TODO (Midterm)
-    raise NotImplementedError("Midterm: guess_language")
+    return "cpp" if any(sign in code for sign in CPP_SIGNS) else "python"
 
 
 # ----------------------------------------------------------------------------
@@ -65,8 +65,25 @@ def answer(doubt: str, code: str | None = None, language: str | None = None, pro
         no hits -> return NOTHING_FOUND
         otherwise NO_MODEL_CONCEPT + one line per hit: f"\\n- {chunk.title} > {chunk.section}"
     """
-    # TODO (Midterm)
-    raise NotImplementedError("Midterm: answer")
+    if route(doubt, code) == "code":
+        language = language or guess_language(code)
+        return solve(doubt, code, language, problem, None, chat).reply
+
+    if chat is not None:
+        try:
+            out = rag(doubt)
+        except (APIConnectionError, BadRequestError, InternalServerError, RateLimitError) as e:
+            print(f"Model not available ({type(e).__name__}): listing notes instead.")
+            out = {"answer": ""}
+        if out["answer"].strip():
+            sources = "".join(f"\n[S{s['n']}] {s['doc']} > {s['section']}" for s in out["sources"])
+            return out["answer"] + "\n\nSources:" + sources
+
+    # No model, or the model gave no answer: list the best notes.
+    hits = search(doubt, 3)
+    if not hits:
+        return NOTHING_FOUND
+    return NO_MODEL_CONCEPT + "".join(f"\n- {chunk.title} > {chunk.section}" for chunk, _ in hits)
 
 
 # ----------------------------------------------------------------------------
