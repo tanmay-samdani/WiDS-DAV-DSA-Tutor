@@ -255,7 +255,7 @@ input and output format described. Reply with only the code, in one ```python bl
 
 def extract_code(reply: str) -> str:
     """The code inside the first ``` block of an LLM reply (or the whole reply if none). Given."""
-    m = re.search(r"```(?:python|py)?[ \t]*\n(.*?)```", reply, re.S)
+    m = re.search(r"```[\w+]*[ \t]*\n(.*?)```", reply, re.S)
     return m.group(1) if m else reply.strip()
 
 

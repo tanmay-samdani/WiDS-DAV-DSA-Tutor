@@ -26,7 +26,8 @@ def get_client():
                 "LLM_API_KEY is not set. Copy .env.example to .env and fill it in "
                 "(see setup/setup_guide.md)."
             )
-        _client = OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY or "ollama")
+        _client = OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY or "ollama",
+                         timeout=120)   # seconds: the default is 10 minutes
     return _client
 
 

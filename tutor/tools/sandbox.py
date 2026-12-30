@@ -348,6 +348,10 @@ def verify_repair(original: str, repaired: str, flagged_lines: list[int],
     Why so strict? The repair is a private copy used only to test the LOGIC. If it quietly
     fixed a logic bug too, the tutor would test a different program from the student's.
     """
-    # OPTIONAL (Task 1, no marks): the line below is a stand-in so the tutor still runs.
-    # Replace it with your own code if you want to go further.
-    return False, "verify_repair is optional and not written yet, so a syntax repair is never trusted"
+    extra = sorted(changed_lines(original, repaired) - set(flagged_lines))
+    if extra:
+        return False, f"changed line {extra[0]}, which was not flagged"
+    issues = check_syntax(repaired, language)
+    if issues:
+        return False, f"still does not compile: line {issues[0].line}: {issues[0].message}"
+    return True, "ok"

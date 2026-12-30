@@ -293,9 +293,14 @@ def question_is_safe(question: str | None) -> bool:
       - its lowercase version contains any of FIX_WORDS (telling the fix gives it away)
     Otherwise True.
     """
-    # OPTIONAL (Task 5, no marks): the line below is a stand-in so the tutor still runs.
-    # Replace it with your own code if you want to go further.
-    return False
+    if not isinstance(question, str):
+        return False
+    question = question.strip()
+    if not question.endswith("?") or len(question) > 300:
+        return False
+    if any(sign in question for sign in CODE_SIGNS):
+        return False
+    return not any(words in question.lower() for words in FIX_WORDS)
 
 
 def template_question(evidence: list[ToolResult]) -> str:
@@ -433,8 +438,10 @@ def ollama_chat(model: str | None = None) -> Callable[[list[dict]], str]:
 
     Changed for gpt-oss on Groq: its hidden reasoning counts towards max_tokens (600 was often too
     few), and it sometimes tries built-in function calling, which gives an empty reply or a
-    "tool_use_failed" error. So the limit is higher, and an empty reply is asked for again."""
-    from openai import BadRequestError
+    "tool_use_failed" error. So the limit is higher, and an empty reply is asked for again.
+    If the API still fails after llm.chat's own retries (no connection, timeout, rate limit), the
+    reply is empty, so the agent goes on with its fallback plan instead of crashing."""
+    from openai import APIConnectionError, BadRequestError, InternalServerError, RateLimitError
     from tutor import llm
 
     def chat(messages: list[dict]) -> str:
@@ -447,6 +454,9 @@ def ollama_chat(model: str | None = None) -> Callable[[list[dict]], str]:
                 if e.code != "tool_use_failed":
                     raise
                 continue
+            except (APIConnectionError, RateLimitError, InternalServerError) as e:
+                print(f"Model not available ({type(e).__name__}): continuing without this reply.")
+                return ""
             # Thinking models (like qwen3.5) may put their reasoning in <think> tags: drop it.
             reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.S).strip()
             if reply:
