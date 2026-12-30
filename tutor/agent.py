@@ -383,7 +383,7 @@ def prepare_code(question: str, code: str, language: str, problem, claim: str | 
     from tutor.tools.sandbox import check_syntax, verify_repair
     from tutor.tools.stress import extract_code
     ctx = Context(question=question, code=code, language=language, problem=problem, claim=claim,
-                  original_code=code)
+                  original_code=code, use_model=chat is not None)
     issues = check_syntax(code, language)
     if not issues:
         return ctx

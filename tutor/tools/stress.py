@@ -285,9 +285,16 @@ def accept_brute(brute: str, problem) -> tuple[bool, str]:
     Why so strict? A wrong brute force makes the tutor tell a CORRECT student they have a bug.
     That is the worst thing a tutor can do.
     """
-    # OPTIONAL (Task 3, no marks): the line below is a stand-in so the tutor still runs.
-    # Replace it with your own code if you want to go further.
-    return False, "accept_brute is optional and not written yet, so a model-written brute force is not used"
+    if not problem.samples:
+        return False, "no sample tests to check the brute force with"
+    for i, sample in enumerate(problem.samples, 1):
+        r = run_code(brute, "python", sample["input"], time_limit=10)
+        if r.verdict != "OK":
+            return False, f"sample {i}: the brute force ended with {r.verdict}"
+        if not outputs_match(sample["output"], r.stdout):
+            return False, (f"sample {i}: expected {sample['output'].strip()!r}, "
+                           f"the brute force printed {r.stdout.strip()!r}")
+    return True, "ok"
 
 
 def get_brute(problem, writer: Callable = llm_write_brute, attempts: int = 2) -> str:

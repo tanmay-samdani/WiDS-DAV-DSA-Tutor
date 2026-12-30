@@ -33,6 +33,7 @@ class Context:
     original_code: str = ""         # exactly what the student sent
     syntax_issues: list = field(default_factory=list)   # SyntaxIssue objects from Task 1
     logic_testable: bool = True     # False if the syntax could not be repaired safely
+    use_model: bool = True          # False in no-model mode: the tools must not call the LLM either
 
 
 @dataclass
@@ -116,6 +117,9 @@ def stress_test(ctx: Context) -> ToolResult:
     if ctx.problem is None:
         return ToolResult("Can't stress test: the problem is not in our problem pool, so there is "
                           "no input generator for it.")
+    if not ctx.use_model and not ctx.problem.brute:
+        return ToolResult("Can't stress test: this problem has no brute-force solution, and without "
+                          "a model nobody can write one.")
     try:
         brute = get_brute(ctx.problem)
         cex = find_counterexample(ctx.code, ctx.language, brute, ctx.problem.gen)
